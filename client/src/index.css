@@ -21,13 +21,11 @@
 }
 
 html {
-  min-width: 320px;
   min-height: 100%;
   background: #e8dfd0;
 }
 
 body {
-  min-width: 320px;
   min-height: 100vh;
   margin: 0;
   background-color: #e8dfd0;
