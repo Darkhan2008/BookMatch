@@ -48,6 +48,44 @@ npm.cmd run typecheck
 npm.cmd run build
 ```
 
+## Тесты backend
+
+```powershell
+cd server
+npm.cmd test
+```
+
+Тесты используют временное хранилище в памяти и проверяют создание, просмотр,
+изменение, удаление и ошибки ввода без требований к установленной базе.
+
+## PostgreSQL и миграции
+
+Создать локальный `.env` на основе примера:
+
+```powershell
+Copy-Item server/.env.example server/.env
+```
+
+Затем в `server/.env` заменить `DATABASE_URL` на реальное подключение.
+Никакие реальные URL и пароли не должны попадать в Git.
+
+Команды Prisma:
+
+```powershell
+cd server
+npm.cmd run db:generate
+npm.cmd run db:migrate
+npm.cmd run db:deploy
+```
+
+`db:migrate` создаёт локальную миграцию в интерактивном режиме.
+`db:deploy` применяет уже сохранённые миграции на учебной базе.
+SQL-миграция находится в `server/prisma/migrations/202612120001_init/migration.sql`.
+
+При отсутствии `DATABASE_URL` API использует временное хранилище в памяти.
+Это не подтверждает сохранение записи после перезапуска; для этой проверки
+нужен запущенный PostgreSQL или учебный URL.
+
 ## Структура
 
 - `client/` — React + TypeScript + Vite.

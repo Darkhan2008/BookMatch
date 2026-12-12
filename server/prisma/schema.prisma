@@ -1,0 +1,72 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ReadingStatus {
+  WANT_TO_READ
+  THINKING
+  NOT_INTERESTED
+  READ
+}
+
+model User {
+  id        String           @id @default(uuid())
+  name      String
+  email     String           @unique
+  statuses  UserBookStatus[]
+  reviews   Review[]
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+}
+
+model Book {
+  id          String           @id @default(uuid())
+  title       String
+  author      String
+  isbn        String?          @unique
+  externalUrl String?
+  genre       String?
+  publishedAt Int?
+  description String?
+  statuses    UserBookStatus[]
+  reviews     Review[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model UserBookStatus {
+  id        String        @id @default(uuid())
+  userId    String
+  bookId    String
+  status    ReadingStatus
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([bookId])
+}
+
+model Review {
+  id         String   @id @default(uuid())
+  userId     String
+  bookId     String
+  rating     Int
+  text       String
+  hasSpoiler Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([bookId])
+}
