@@ -1,8 +1,14 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import { PrismaClient } from "@prisma/client";
+import os from "node:os";
+import path from "node:path";
 import { createApp } from "./app.ts";
 import { MemoryBookStore } from "./memoryBookStore.ts";
 import { PrismaBookStore } from "./prismaBookStore.ts";
+
+const localAppData =
+  process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local");
+dotenv.config({ path: path.join(localAppData, "BookMatch", "server.env"), quiet: true });
 
 const configuredPort = process.env.PORT;
 const port = configuredPort === undefined ? 3001 : Number(configuredPort);
