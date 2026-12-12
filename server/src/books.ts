@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+const externalUrlSchema = z
+  .string()
+  .trim()
+  .url("Invalid external URL")
+  .refine((value) => /^https?:\/\//i.test(value), "External URL must use HTTP or HTTPS");
+
 export const bookInputSchema = z.object({
   title: z.string().trim().min(2).max(120),
   author: z.string().trim().min(2).max(120),
@@ -9,7 +15,7 @@ export const bookInputSchema = z.object({
     .regex(/^(97[89]\d{10}|[\dXx-]{10,17})$/, "Invalid ISBN")
     .optional()
     .or(z.literal("")),
-  externalUrl: z.string().trim().url("Invalid external URL").optional().or(z.literal("")),
+  externalUrl: externalUrlSchema.optional().or(z.literal("")),
   genre: z.string().trim().max(40).optional().or(z.literal("")),
   publishedAt: z.number().int().min(1000).max(2100).optional(),
   description: z.string().trim().max(2000).optional(),

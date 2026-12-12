@@ -843,6 +843,19 @@ main {
   -webkit-line-clamp: 3;
 }
 
+.book-external-link {
+  display: inline-flex;
+  margin-bottom: 10px;
+  color: var(--forest);
+  font-size: 10px;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.book-external-link:hover {
+  color: #4b5c42;
+}
+
 .book-card-actions {
   display: flex;
   align-items: center;

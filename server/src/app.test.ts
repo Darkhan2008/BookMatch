@@ -46,12 +46,14 @@ describe("BookMatch API", () => {
         title: "The Secret Garden",
         author: "Frances Hodgson Burnett",
         isbn: "978-0-00-000000-1",
+        externalUrl: "https://example.test/books/secret-garden",
         genre: "Classic",
         publishedAt: 1911,
       });
 
     expect(created.status).toBe(201);
     expect(created.body.title).toBe("The Secret Garden");
+    expect(created.body.externalUrl).toBe("https://example.test/books/secret-garden");
     expect(created.body.id).toBeTruthy();
 
     const listed = await agent.get("/api/books");
@@ -89,6 +91,22 @@ describe("BookMatch API", () => {
         title: " ",
         author: "A",
         publishedAt: 30,
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error).toBe("Validation failed");
+  });
+
+  it("rejects external book links that are not HTTP or HTTPS", async () => {
+    const app = createTestApp();
+    const agent = await createSignedInAgent(app);
+    const response = await agent
+      .post("/api/books")
+      .set("Origin", appOrigin)
+      .send({
+        title: "Unsafe link",
+        author: "Test author",
+        externalUrl: "javascript:alert(1)",
       });
 
     expect(response.status).toBe(400);

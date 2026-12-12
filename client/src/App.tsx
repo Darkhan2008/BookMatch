@@ -34,10 +34,22 @@ interface Book {
   year: number | null
   genre: string
   cover: string
+  externalUrl: string | null
   description: string
 }
 
 const coverThemes = ['garden', 'pride', 'women', 'frankenstein']
+
+function getSafeBookUrl(value: string | null): string | null {
+  if (!value) return null
+
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
+  } catch {
+    return null
+  }
+}
 
 function toBook(record: BookRecord, index: number): Book {
   return {
@@ -47,6 +59,7 @@ function toBook(record: BookRecord, index: number): Book {
     year: record.publishedAt,
     genre: record.genre ?? 'Без жанра',
     cover: coverThemes[index % coverThemes.length],
+    externalUrl: getSafeBookUrl(record.externalUrl),
     description: record.description ?? '',
   }
 }
@@ -1228,9 +1241,10 @@ function App() {
                     />
                   </label>
                   <label>
-                    Ссылка
+                    Ссылка на книгу
                     <input
                       type="url"
+                      placeholder="https://..."
                       value={bookForm.externalUrl}
                       onChange={(event) =>
                         setBookForm((current) => ({
@@ -1302,6 +1316,16 @@ function App() {
                         </p>
                         <p className="book-description">{book.description}</p>
                         <div className="book-card-actions">
+                          {book.externalUrl && (
+                            <a
+                              className="book-external-link"
+                              href={book.externalUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Открыть книгу ↗
+                            </a>
+                          )}
                           {currentUser ? (
                             <>
                               <select
@@ -1386,6 +1410,16 @@ function App() {
                         <span className="book-genre">{book.genre}</span>
                         <h3>{book.title}</h3>
                         <p className="book-author">{book.author}</p>
+                        {book.externalUrl && (
+                          <a
+                            className="book-external-link"
+                            href={book.externalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Открыть книгу ↗
+                          </a>
+                        )}
                         <select
                           className="reading-status-select"
                           aria-label={`Статус книги «${book.title}»`}
