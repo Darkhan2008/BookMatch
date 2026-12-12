@@ -23,6 +23,7 @@ import {
   type BookRecord,
   type ReadingStatus,
 } from './api'
+import { searchBookCatalogs, type BookSearchResult } from './bookSearch'
 import './App.css'
 
 type View = 'discover' | 'shelf' | 'discussions'
@@ -209,6 +210,9 @@ function App() {
   const [bookForm, setBookForm] = useState<BookFormValues>(emptyBookForm)
   const [bookFormError, setBookFormError] = useState('')
   const [isSavingBook, setIsSavingBook] = useState(false)
+  const [bookSearchResults, setBookSearchResults] = useState<BookSearchResult[]>([])
+  const [bookSearchMessage, setBookSearchMessage] = useState('')
+  const [isSearchingBooks, setIsSearchingBooks] = useState(false)
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null)
   const [isCheckingSession, setIsCheckingSession] = useState(true)
   const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false)
@@ -534,6 +538,8 @@ function App() {
     setEditingBookId(null)
     setBookForm(emptyBookForm)
     setBookFormError('')
+    setBookSearchResults([])
+    setBookSearchMessage('')
     setIsBookFormOpen(true)
   }
 
@@ -556,7 +562,55 @@ function App() {
       description: record.description ?? '',
     })
     setBookFormError('')
+    setBookSearchResults([])
+    setBookSearchMessage('')
     setIsBookFormOpen(true)
+  }
+
+  async function searchOnlineBooks() {
+    const title = bookForm.title.trim()
+    if (title.length < 2) {
+      setBookSearchResults([])
+      setBookSearchMessage('Сначала введи название книги.')
+      return
+    }
+
+    setIsSearchingBooks(true)
+    setBookSearchResults([])
+    setBookSearchMessage('')
+    try {
+      const search = await searchBookCatalogs(title)
+      setBookSearchResults(search.results)
+      if (search.unavailableSources.length > 0) {
+        setBookSearchMessage(
+          search.results.length > 0
+            ? `${search.unavailableSources.join('; ')}. Показываю доступные результаты.`
+            : `Не удалось выполнить поиск: ${search.unavailableSources.join('; ')}.`,
+        )
+      } else if (search.results.length === 0) {
+        setBookSearchMessage('Совпадений не найдено. Проверь название или попробуй другое.')
+      }
+    } catch (error) {
+      setBookSearchMessage(
+        error instanceof Error ? error.message : 'Не удалось выполнить поиск книг.',
+      )
+    } finally {
+      setIsSearchingBooks(false)
+    }
+  }
+
+  function chooseOnlineBook(book: BookSearchResult) {
+    setBookForm((current) => ({
+      ...current,
+      title: book.title,
+      author: book.author || current.author,
+      genre: book.genre ?? current.genre,
+      publishedAt: book.publishedAt?.toString() ?? current.publishedAt,
+      isbn: book.isbn ?? current.isbn,
+      externalUrl: book.externalUrl,
+    }))
+    setBookSearchResults([])
+    setBookSearchMessage(`Данные подставлены из ${book.source}. Проверь их перед сохранением.`)
   }
 
   async function submitBook(event: FormEvent<HTMLFormElement>) {
@@ -1180,18 +1234,63 @@ function App() {
                   </button>
                 </div>
                 <div className="book-form-grid">
-                  <label>
-                    Название *
-                    <input
-                      required
-                      minLength={2}
-                      maxLength={120}
-                      value={bookForm.title}
-                      onChange={(event) =>
-                        setBookForm((current) => ({ ...current, title: event.target.value }))
-                      }
-                    />
-                  </label>
+                  <div className="book-title-search">
+                    <label htmlFor="book-search-title">Название *</label>
+                    <div className="book-title-search-row">
+                      <input
+                        id="book-search-title"
+                        required
+                        minLength={2}
+                        maxLength={120}
+                        value={bookForm.title}
+                        disabled={isSearchingBooks}
+                        onChange={(event) => {
+                          setBookForm((current) => ({ ...current, title: event.target.value }))
+                          setBookSearchResults([])
+                          setBookSearchMessage('')
+                        }}
+                      />
+                      <button
+                        className="book-search-button"
+                        type="button"
+                        disabled={isSearchingBooks}
+                        onClick={() => void searchOnlineBooks()}
+                      >
+                        {isSearchingBooks ? 'Ищу…' : 'Найти книгу'}
+                      </button>
+                    </div>
+                    <p className="book-search-hint">
+                      Поиск отправит название в Google Books и Open Library.
+                    </p>
+                  </div>
+                  {bookSearchMessage && (
+                    <p className="book-search-message" role="status">
+                      {bookSearchMessage}
+                    </p>
+                  )}
+                  {bookSearchResults.length > 0 && (
+                    <div className="book-search-results" aria-label="Результаты поиска книг">
+                      {bookSearchResults.map((book) => (
+                        <article className="book-search-result" key={book.id}>
+                          <div className="book-search-result-copy">
+                            <strong>{book.title}</strong>
+                            <span>{book.author || 'Автор не указан в каталоге'}</span>
+                            <small>
+                              {book.source}
+                              {book.publishedAt ? ` · ${book.publishedAt}` : ''}
+                            </small>
+                          </div>
+                          <button
+                            className="book-search-select"
+                            type="button"
+                            onClick={() => chooseOnlineBook(book)}
+                          >
+                            Выбрать
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+                  )}
                   <label>
                     Автор *
                     <input
