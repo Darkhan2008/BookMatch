@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   createBookComment,
   createBook,
@@ -92,6 +92,45 @@ const statusLabels: Record<ReadingStatus, string> = {
   NOT_INTERESTED: 'Не интересно',
 }
 
+const musicTracks = [
+  {
+    id: 'brahms-ballade',
+    title: 'Брамс — Баллада соль мажор, Op. 118 № 3 · фортепиано',
+    source:
+      'https://upload.wikimedia.org/wikipedia/commons/transcoded/c/c5/Brahms_-_Ballade_in_G_Op-118_No-3_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav/Brahms_-_Ballade_in_G_Op-118_No-3_%28Piano_Performance_by_eld%C3%BCendes%C3%BCarez%29.wav.mp3',
+  },
+  {
+    id: 'vivaldi-spring',
+    title: 'Вивальди — «Весна», Largo · скрипка',
+    source:
+      'https://upload.wikimedia.org/wikipedia/commons/9/9f/Vivaldi_-_Four_Seasons_1_Spring_mvt_2_Largo_-_John_Harrison_violin.oga',
+  },
+  {
+    id: 'vivaldi-winter',
+    title: 'Вивальди — «Зима», Largo · скрипка',
+    source:
+      'https://upload.wikimedia.org/wikipedia/commons/b/b1/11_-_Vivaldi_Winter_mvt_2_Largo_-_John_Harrison_violin.ogg',
+  },
+  {
+    id: 'bach-flute',
+    title: 'Бах — Соната ми минор, Andante · флейта',
+    source:
+      'https://upload.wikimedia.org/wikipedia/commons/b/b3/Bach_-_Flute_Sonata_Emin_-_3._Andante.ogg',
+  },
+  {
+    id: 'vivaldi-cello',
+    title: 'Вивальди — Концерт для виолончели соль мажор',
+    source:
+      'https://upload.wikimedia.org/wikipedia/commons/a/a4/Vivaldi_-_Cello_Concerto_Gmaj_-_1._Allegro.ogg',
+  },
+  {
+    id: 'mozart-piano',
+    title: 'Моцарт — Соната до мажор, K. 330 · Andante cantabile',
+    source:
+      'https://upload.wikimedia.org/wikipedia/commons/d/df/Wolfgang_Amadeus_Mozart_-_Klaviersonate_C-Dur_KV_330_%28300h%29_-_2-_Andante_cantabile_-_Schmidt_2000.ogg',
+  },
+]
+
 function parseReadingStatus(value: string): ReadingStatus | null {
   switch (value) {
     case 'WANT_TO_READ':
@@ -139,6 +178,12 @@ function BookCover({ book, large = false }: { book: Book; large?: boolean }) {
 
 function App() {
   const [view, setView] = useState<View>('discover')
+  const [isAudioPanelOpen, setIsAudioPanelOpen] = useState(false)
+  const [selectedTrackId, setSelectedTrackId] = useState(musicTracks[0].id)
+  const [isMusicPlaying, setIsMusicPlaying] = useState(false)
+  const [musicVolume, setMusicVolume] = useState(0.18)
+  const [isPageTurnSoundEnabled, setIsPageTurnSoundEnabled] = useState(false)
+  const [audioError, setAudioError] = useState('')
   const [query, setQuery] = useState('')
   const [selectedGenre, setSelectedGenre] = useState('Все книги')
   const [statuses, setStatuses] = useState<Record<string, ReadingStatus>>({})
@@ -173,7 +218,11 @@ function App() {
   const [commentHasSpoiler, setCommentHasSpoiler] = useState(false)
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null)
   const [commentEditForm, setCommentEditForm] = useState({ text: '', hasSpoiler: false })
+  const musicPlayerRef = useRef<HTMLAudioElement>(null)
+  const audioContextRef = useRef<AudioContext | null>(null)
+  const musicPlaybackAttemptRef = useRef(0)
 
+  const selectedTrack = musicTracks.find((track) => track.id === selectedTrackId) ?? musicTracks[0]
   const books = useMemo(
     () => bookRecords.map((record, index) => toBook(record, index)),
     [bookRecords],
@@ -625,7 +674,100 @@ function App() {
     }
   }
 
+  function toggleMusic() {
+    const player = musicPlayerRef.current
+    if (!player) {
+      setAudioError('Не удалось открыть аудиоплеер.')
+      return
+    }
+
+    setAudioError('')
+    if (player.paused) {
+      playMusic(player)
+    } else {
+      musicPlaybackAttemptRef.current += 1
+      player.pause()
+    }
+  }
+
+  function playMusic(player: HTMLAudioElement) {
+    const attempt = musicPlaybackAttemptRef.current + 1
+    musicPlaybackAttemptRef.current = attempt
+    player.volume = musicVolume
+    void player.play().catch(() => {
+      if (musicPlaybackAttemptRef.current !== attempt) return
+      setIsMusicPlaying(false)
+      setAudioError('Не удалось загрузить музыку. Проверь интернет или попробуй позже.')
+    })
+  }
+
+  function selectMusicTrack(trackId: string) {
+    const track = musicTracks.find((item) => item.id === trackId)
+    if (!track) {
+      setAudioError('Не удалось выбрать музыкальную запись.')
+      return
+    }
+
+    const player = musicPlayerRef.current
+    const wasPlaying = player !== null && !player.paused
+    setSelectedTrackId(track.id)
+    setAudioError('')
+    if (!player) return
+
+    musicPlaybackAttemptRef.current += 1
+    player.pause()
+    player.src = track.source
+    if (wasPlaying) playMusic(player)
+  }
+
+  function playPageTurnSound() {
+    if (!isPageTurnSoundEnabled) return
+
+    if (typeof window.AudioContext === 'undefined') {
+      setAudioError('Этот браузер не поддерживает звук перелистывания.')
+      return
+    }
+
+    const context = audioContextRef.current ?? new window.AudioContext()
+    audioContextRef.current = context
+    if (context.state === 'suspended') {
+      void context.resume().catch(() => {
+        setAudioError('Браузер не разрешил воспроизвести звук перелистывания.')
+      })
+    }
+
+    const duration = 0.18
+    const now = context.currentTime
+    const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate)
+    const samples = buffer.getChannelData(0)
+    for (let index = 0; index < samples.length; index += 1) {
+      samples[index] = (Math.random() * 2 - 1) * (1 - index / samples.length)
+    }
+
+    const source = context.createBufferSource()
+    const filter = context.createBiquadFilter()
+    const gain = context.createGain()
+    source.buffer = buffer
+    filter.type = 'lowpass'
+    filter.frequency.setValueAtTime(1500, now)
+    filter.frequency.exponentialRampToValueAtTime(450, now + duration)
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.exponentialRampToValueAtTime(0.018, now + 0.025)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+    source.connect(filter)
+    filter.connect(gain)
+    gain.connect(context.destination)
+    source.start(now)
+    source.stop(now + duration)
+    source.onended = () => {
+      source.disconnect()
+      filter.disconnect()
+      gain.disconnect()
+    }
+  }
+
   function changeView(nextView: View) {
+    if (nextView !== view) playPageTurnSound()
     setView(nextView)
     setQuery('')
     setSelectedGenre('Все книги')
@@ -675,6 +817,108 @@ function App() {
             Обсуждения
           </button>
         </nav>
+
+        <div className="audio-controls">
+          <button
+            className="audio-toggle"
+            type="button"
+            aria-expanded={isAudioPanelOpen}
+            aria-controls="audio-panel"
+            aria-label="Настройки музыки и звуков"
+            onClick={() => setIsAudioPanelOpen((open) => !open)}
+          >
+            <span aria-hidden="true">♫</span>
+            <span className="audio-toggle-label">Звук</span>
+          </button>
+          {isAudioPanelOpen && (
+            <section className="audio-panel" id="audio-panel" aria-label="Музыка и звуки">
+              <div className="audio-panel-heading">
+                <h2>Музыка для чтения</h2>
+                <button
+                  className="audio-panel-close"
+                  type="button"
+                  aria-label="Закрыть настройки звука"
+                  onClick={() => setIsAudioPanelOpen(false)}
+                >
+                  ×
+                </button>
+              </div>
+              <label className="audio-track-label" htmlFor="music-track">
+                Классическая музыка
+              </label>
+              <select
+                id="music-track"
+                value={selectedTrackId}
+                onChange={(event) => selectMusicTrack(event.currentTarget.value)}
+              >
+                {musicTracks.map((track) => (
+                  <option key={track.id} value={track.id}>
+                    {track.title}
+                  </option>
+                ))}
+              </select>
+              <div className="audio-player-row">
+                <button
+                  className="audio-play-button"
+                  type="button"
+                  aria-pressed={isMusicPlaying}
+                  onClick={toggleMusic}
+                >
+                  {isMusicPlaying ? 'Пауза' : 'Включить'}
+                </button>
+                <label className="audio-volume-label" htmlFor="music-volume">
+                  Громкость
+                  <span>{Math.round(musicVolume * 100)}%</span>
+                </label>
+              </div>
+              <input
+                className="audio-volume-slider"
+                id="music-volume"
+                type="range"
+                min="0"
+                max="0.5"
+                step="0.01"
+                value={musicVolume}
+                aria-label="Громкость музыки"
+                onChange={(event) => {
+                  const volume = Number(event.currentTarget.value)
+                  setMusicVolume(volume)
+                  if (musicPlayerRef.current) musicPlayerRef.current.volume = volume
+                }}
+              />
+              <label className="audio-sound-toggle">
+                <input
+                  type="checkbox"
+                  checked={isPageTurnSoundEnabled}
+                  onChange={(event) => setIsPageTurnSoundEnabled(event.currentTarget.checked)}
+                />
+                Тихий звук перелистывания
+              </label>
+              {audioError && (
+                <p className="audio-error" role="alert">
+                  {audioError}
+                </p>
+              )}
+              <a className="audio-credits-link" href="/audio/ATTRIBUTION.html" target="_blank" rel="noreferrer">
+                Авторы и лицензии записей
+              </a>
+            </section>
+          )}
+          <audio
+            ref={musicPlayerRef}
+            src={selectedTrack.source}
+            preload="none"
+            loop
+            onPlay={() => setIsMusicPlaying(true)}
+            onPause={() => setIsMusicPlaying(false)}
+            onError={(event) => {
+              const error = event.currentTarget.error
+              if (!error || error.code === 1) return
+              setIsMusicPlaying(false)
+              setAudioError('Не удалось загрузить эту запись. Проверь интернет или попробуй позже.')
+            }}
+          />
+        </div>
 
         <button
           className="profile-button"
