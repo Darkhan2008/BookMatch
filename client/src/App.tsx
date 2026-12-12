@@ -1,97 +1,108 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  createBookComment,
+  createBook,
+  createBookReview,
+  deleteBookComment,
+  deleteBookReview,
+  getBookDiscussion,
+  getCurrentUser,
+  listBooks,
+  listReadingStatuses,
+  loginUser,
+  logoutUser,
+  removeReadingStatus,
+  registerUser,
+  updateReadingStatus,
+  updateBookComment,
+  updateBookReview,
+  updateBook,
+  type AuthUser,
+  type BookDiscussion,
+  type BookInput,
+  type BookRecord,
+  type ReadingStatus,
+} from './api'
 import './App.css'
 
 type View = 'discover' | 'shelf' | 'discussions'
-type ReadingStatus = 'want' | 'thinking' | 'read' | 'notInterested'
 
 interface Book {
   id: string
   title: string
   author: string
-  year: number
+  year: number | null
   genre: string
-  rating: string
   cover: string
-  note: string
   description: string
 }
 
-const books: Book[] = [
-  {
-    id: 'secret-garden',
-    title: 'Таинственный сад',
-    author: 'Фрэнсис Ходжсон Бёрнетт',
-    year: 1911,
-    genre: 'Классика',
-    rating: '4.8',
-    cover: 'garden',
-    note: 'Тихая история о дружбе и переменах',
-    description:
-      'Заброшенный сад, старый дом и маленькая тайна, которая постепенно возвращает жизнь всему вокруг.',
-  },
-  {
-    id: 'pride-and-prejudice',
-    title: 'Гордость и предубеждение',
-    author: 'Джейн Остин',
-    year: 1813,
-    genre: 'Роман',
-    rating: '4.9',
-    cover: 'pride',
-    note: 'Для вечера с остроумными диалогами',
-    description:
-      'Ироничный роман о первых впечатлениях, семейных ожиданиях и непростом искусстве понять друг друга.',
-  },
-  {
-    id: 'little-women',
-    title: 'Маленькие женщины',
-    author: 'Луиза Мэй Олкотт',
-    year: 1868,
-    genre: 'Семейная история',
-    rating: '4.7',
-    cover: 'women',
-    note: 'Тёплая история о доме и взрослении',
-    description:
-      'Четыре сестры взрослеют, мечтают и поддерживают друг друга, пока вокруг меняется их мир.',
-  },
-  {
-    id: 'frankenstein',
-    title: 'Франкенштейн',
-    author: 'Мэри Шелли',
-    year: 1818,
-    genre: 'Готика',
-    rating: '4.6',
-    cover: 'frankenstein',
-    note: 'Если хочется мрачной классики',
-    description:
-      'Готическая история об учёном, его создании и цене, которую приходится платить за одиночество.',
-  },
-]
+const coverThemes = ['garden', 'pride', 'women', 'frankenstein']
 
-const genres = ['Все книги', 'Классика', 'Роман', 'Готика', 'Семейная история']
-
-const statusLabels: Record<ReadingStatus, string> = {
-  want: 'Буду читать',
-  thinking: 'Пока думаю',
-  read: 'Прочитано',
-  notInterested: 'Не интересно',
+function toBook(record: BookRecord, index: number): Book {
+  return {
+    id: record.id,
+    title: record.title,
+    author: record.author,
+    year: record.publishedAt,
+    genre: record.genre ?? 'Без жанра',
+    cover: coverThemes[index % coverThemes.length],
+    description: record.description ?? '',
+  }
 }
 
-const discussions = [
-  {
-    book: 'Таинственный сад',
-    author: 'Алия',
-    text: 'Удивительно, как меняется настроение книги вместе с садом. Читали в детстве?',
-    replies: 12,
-    cover: 'garden',
-  },
-  {
-    book: 'Гордость и предубеждение',
-    author: 'Марк',
-    text: 'Какой перевод лучше передаёт юмор диалогов?',
-    replies: 8,
-    cover: 'pride',
-  },
-]
+interface BookFormValues {
+  title: string
+  author: string
+  genre: string
+  publishedAt: string
+  isbn: string
+  externalUrl: string
+  description: string
+}
+
+interface AuthFormValues {
+  name: string
+  email: string
+  password: string
+  passwordConfirmation: string
+}
+
+const emptyBookForm: BookFormValues = {
+  title: '',
+  author: '',
+  genre: '',
+  publishedAt: '',
+  isbn: '',
+  externalUrl: '',
+  description: '',
+}
+
+const emptyAuthForm: AuthFormValues = {
+  name: '',
+  email: '',
+  password: '',
+  passwordConfirmation: '',
+}
+
+const statusLabels: Record<ReadingStatus, string> = {
+  WANT_TO_READ: 'Буду читать',
+  THINKING: 'Пока думаю',
+  READ: 'Прочитано',
+  NOT_INTERESTED: 'Не интересно',
+}
+
+function parseReadingStatus(value: string): ReadingStatus | null {
+  switch (value) {
+    case 'WANT_TO_READ':
+    case 'THINKING':
+    case 'READ':
+    case 'NOT_INTERESTED':
+      return value
+    default:
+      return null
+  }
+}
 
 function SearchIcon() {
   return (
@@ -111,14 +122,6 @@ function BookIcon() {
   )
 }
 
-function StarIcon() {
-  return (
-    <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="m10 2.2 2.3 4.7 5.2.8-3.8 3.7.9 5.2-4.6-2.5-4.6 2.5.9-5.2-3.8-3.7 5.2-.8z" />
-    </svg>
-  )
-}
-
 function BookCover({ book, large = false }: { book: Book; large?: boolean }) {
   return (
     <div
@@ -129,7 +132,7 @@ function BookCover({ book, large = false }: { book: Book; large?: boolean }) {
       <span className="cover-ornament" aria-hidden="true" />
       <span className="cover-title">{book.title}</span>
       <span className="cover-author">{book.author}</span>
-      <span className="cover-year">{book.year}</span>
+      {book.year && <span className="cover-year">{book.year}</span>}
     </div>
   )
 }
@@ -139,6 +142,141 @@ function App() {
   const [query, setQuery] = useState('')
   const [selectedGenre, setSelectedGenre] = useState('Все книги')
   const [statuses, setStatuses] = useState<Record<string, ReadingStatus>>({})
+  const [statusError, setStatusError] = useState('')
+  const [bookRecords, setBookRecords] = useState<BookRecord[]>([])
+  const [isLoadingBooks, setIsLoadingBooks] = useState(true)
+  const [bookError, setBookError] = useState('')
+  const [isBookFormOpen, setIsBookFormOpen] = useState(false)
+  const [editingBookId, setEditingBookId] = useState<string | null>(null)
+  const [bookForm, setBookForm] = useState<BookFormValues>(emptyBookForm)
+  const [bookFormError, setBookFormError] = useState('')
+  const [isSavingBook, setIsSavingBook] = useState(false)
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null)
+  const [isCheckingSession, setIsCheckingSession] = useState(true)
+  const [isAuthDialogOpen, setIsAuthDialogOpen] = useState(false)
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
+  const [authForm, setAuthForm] = useState<AuthFormValues>(emptyAuthForm)
+  const [authError, setAuthError] = useState('')
+  const [isSubmittingAuth, setIsSubmittingAuth] = useState(false)
+  const [discussionBookId, setDiscussionBookId] = useState('')
+  const [discussionData, setDiscussionData] = useState<BookDiscussion>({
+    reviews: [],
+    comments: [],
+  })
+  const [loadedDiscussionKey, setLoadedDiscussionKey] = useState('')
+  const [discussionError, setDiscussionError] = useState('')
+  const [discussionNotice, setDiscussionNotice] = useState('')
+  const [isSavingDiscussion, setIsSavingDiscussion] = useState(false)
+  const [reviewForm, setReviewForm] = useState({ rating: 5, text: '', hasSpoiler: false })
+  const [editingReviewId, setEditingReviewId] = useState<string | null>(null)
+  const [commentText, setCommentText] = useState('')
+  const [commentHasSpoiler, setCommentHasSpoiler] = useState(false)
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null)
+  const [commentEditForm, setCommentEditForm] = useState({ text: '', hasSpoiler: false })
+
+  const books = useMemo(
+    () => bookRecords.map((record, index) => toBook(record, index)),
+    [bookRecords],
+  )
+  const activeDiscussionBookId = books.some((book) => book.id === discussionBookId)
+    ? discussionBookId
+    : books[0]?.id ?? ''
+  const activeDiscussionStatus = statuses[activeDiscussionBookId]
+  const discussionLoadKey =
+    `${activeDiscussionBookId}:${currentUser?.id ?? 'guest'}:${activeDiscussionStatus ?? 'unread'}`
+  const isLoadingDiscussion =
+    view === 'discussions' &&
+    activeDiscussionBookId.length > 0 &&
+    loadedDiscussionKey !== discussionLoadKey
+  const genres = useMemo(
+    () => ['Все книги', ...new Set(books.map((book) => book.genre).filter(Boolean))],
+    [books],
+  )
+
+  useEffect(() => {
+    let isCurrent = true
+    listBooks()
+      .then((records) => {
+        if (isCurrent) setBookRecords(records)
+      })
+      .catch((error: unknown) => {
+        if (isCurrent) {
+          setBookError(error instanceof Error ? error.message : 'Не удалось загрузить книги.')
+        }
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingBooks(false)
+      })
+
+    return () => {
+      isCurrent = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (view !== 'discussions' || !activeDiscussionBookId) return
+
+    let isCurrent = true
+    getBookDiscussion(activeDiscussionBookId)
+      .then((result) => {
+        if (isCurrent) {
+          setDiscussionData(result)
+          setDiscussionError('')
+          setLoadedDiscussionKey(discussionLoadKey)
+        }
+      })
+      .catch((error: unknown) => {
+        if (isCurrent) {
+          setDiscussionData({ reviews: [], comments: [] })
+          setDiscussionError(
+            error instanceof Error ? error.message : 'Не удалось загрузить обсуждение.',
+          )
+          setLoadedDiscussionKey(discussionLoadKey)
+        }
+      })
+
+    return () => {
+      isCurrent = false
+    }
+  }, [view, activeDiscussionBookId, discussionLoadKey])
+
+  useEffect(() => {
+    let isCurrent = true
+    getCurrentUser()
+      .then(async (user) => {
+        if (!isCurrent) return
+        setCurrentUser(user)
+        if (!user) {
+          setStatuses({})
+          return
+        }
+
+        try {
+          const records = await listReadingStatuses()
+          if (isCurrent) {
+            setStatuses(Object.fromEntries(records.map(({ bookId, status }) => [bookId, status])))
+          }
+        } catch (error) {
+          if (isCurrent) {
+            setStatusError(
+              error instanceof Error ? error.message : 'Не удалось загрузить статусы чтения.',
+            )
+          }
+        }
+      })
+      .catch((error: unknown) => {
+        if (isCurrent) {
+          setAuthError(error instanceof Error ? error.message : 'Не удалось проверить вход.')
+        }
+      })
+      .finally(() => {
+        if (isCurrent) setIsCheckingSession(false)
+      })
+
+    return () => {
+      isCurrent = false
+    }
+  }, [])
 
   const visibleBooks = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase('ru')
@@ -150,22 +288,326 @@ function App() {
       const matchesGenre = selectedGenre === 'Все книги' || book.genre === selectedGenre
       const status = statuses[book.id]
       const matchesView =
-        view !== 'shelf' || (status !== undefined && status !== 'notInterested')
+        view !== 'shelf' || (status !== undefined && status !== 'NOT_INTERESTED')
 
       return matchesQuery && matchesGenre && matchesView
     })
-  }, [query, selectedGenre, statuses, view])
+  }, [books, query, selectedGenre, statuses, view])
 
   const shelfCount = Object.values(statuses).filter(
-    (status) => status !== 'notInterested',
+    (status) => status !== 'NOT_INTERESTED',
   ).length
+  const discussionBook = books.find((book) => book.id === activeDiscussionBookId)
+  const ownReview = discussionData.reviews.find((review) => review.canEdit)
 
-  function saveBook(bookId: string) {
-    setStatuses((current) => ({ ...current, [bookId]: 'want' }))
+  async function refreshDiscussion() {
+    if (!activeDiscussionBookId) return
+    try {
+      const result = await getBookDiscussion(activeDiscussionBookId)
+      setDiscussionData(result)
+      setDiscussionError('')
+    } catch (error) {
+      setDiscussionError(error instanceof Error ? error.message : 'Не удалось обновить обсуждение.')
+    }
   }
 
-  function markAsRead(bookId: string) {
-    setStatuses((current) => ({ ...current, [bookId]: 'read' }))
+  async function changeBookStatus(bookId: string, nextStatus: ReadingStatus | null) {
+    if (!currentUser) {
+      openSignInPrompt()
+      return
+    }
+
+    setStatusError('')
+    try {
+      if (nextStatus) {
+        await updateReadingStatus(bookId, nextStatus)
+      } else {
+        await removeReadingStatus(bookId)
+      }
+
+      setStatuses((current) => {
+        const updated = { ...current }
+        if (nextStatus) updated[bookId] = nextStatus
+        else delete updated[bookId]
+        return updated
+      })
+    } catch (error) {
+      setStatusError(error instanceof Error ? error.message : 'Не удалось сохранить статус.')
+    }
+  }
+
+  async function submitReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!currentUser) {
+      openSignInPrompt('Войди или зарегистрируйся, чтобы оставить отзыв.')
+      return
+    }
+    if (!activeDiscussionBookId) return
+
+    setDiscussionError('')
+    setDiscussionNotice('')
+    setIsSavingDiscussion(true)
+    try {
+      if (editingReviewId) {
+        await updateBookReview(editingReviewId, reviewForm)
+      } else {
+        await createBookReview(activeDiscussionBookId, reviewForm)
+      }
+      setReviewForm({ rating: 5, text: '', hasSpoiler: false })
+      setEditingReviewId(null)
+      await refreshDiscussion()
+      setDiscussionNotice('Отзыв сохранён.')
+    } catch (error) {
+      setDiscussionError(error instanceof Error ? error.message : 'Не удалось сохранить отзыв.')
+    } finally {
+      setIsSavingDiscussion(false)
+    }
+  }
+
+  function beginReviewEdit(reviewId: string) {
+    const review = discussionData.reviews.find((item) => item.id === reviewId)
+    if (!review?.text) return
+    setEditingReviewId(review.id)
+    setReviewForm({
+      rating: review.rating,
+      text: review.text,
+      hasSpoiler: review.hasSpoiler,
+    })
+    setDiscussionNotice('')
+  }
+
+  async function removeReview(reviewId: string) {
+    if (!window.confirm('Удалить свой отзыв?')) return
+    setIsSavingDiscussion(true)
+    setDiscussionError('')
+    setDiscussionNotice('')
+    try {
+      await deleteBookReview(reviewId)
+      setEditingReviewId(null)
+      setReviewForm({ rating: 5, text: '', hasSpoiler: false })
+      await refreshDiscussion()
+      setDiscussionNotice('Отзыв удалён.')
+    } catch (error) {
+      setDiscussionError(error instanceof Error ? error.message : 'Не удалось удалить отзыв.')
+    } finally {
+      setIsSavingDiscussion(false)
+    }
+  }
+
+  async function submitComment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!currentUser) {
+      openSignInPrompt('Войди или зарегистрируйся, чтобы написать комментарий.')
+      return
+    }
+    if (!activeDiscussionBookId) return
+
+    setIsSavingDiscussion(true)
+    setDiscussionError('')
+    setDiscussionNotice('')
+    try {
+      await createBookComment(activeDiscussionBookId, {
+        text: commentText,
+        hasSpoiler: commentHasSpoiler,
+      })
+      setCommentText('')
+      setCommentHasSpoiler(false)
+      await refreshDiscussion()
+      setDiscussionNotice('Комментарий добавлен.')
+    } catch (error) {
+      setDiscussionError(error instanceof Error ? error.message : 'Не удалось добавить комментарий.')
+    } finally {
+      setIsSavingDiscussion(false)
+    }
+  }
+
+  function beginCommentEdit(commentId: string) {
+    const comment = discussionData.comments.find((item) => item.id === commentId)
+    if (!comment?.text) return
+    setEditingCommentId(comment.id)
+    setCommentEditForm({ text: comment.text, hasSpoiler: comment.hasSpoiler })
+    setDiscussionNotice('')
+  }
+
+  async function saveCommentEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!editingCommentId) return
+    setIsSavingDiscussion(true)
+    setDiscussionError('')
+    setDiscussionNotice('')
+    try {
+      await updateBookComment(editingCommentId, commentEditForm)
+      setEditingCommentId(null)
+      await refreshDiscussion()
+      setDiscussionNotice('Комментарий обновлён.')
+    } catch (error) {
+      setDiscussionError(error instanceof Error ? error.message : 'Не удалось обновить комментарий.')
+    } finally {
+      setIsSavingDiscussion(false)
+    }
+  }
+
+  async function removeComment(commentId: string) {
+    if (!window.confirm('Удалить свой комментарий?')) return
+    setIsSavingDiscussion(true)
+    setDiscussionError('')
+    setDiscussionNotice('')
+    try {
+      await deleteBookComment(commentId)
+      if (editingCommentId === commentId) setEditingCommentId(null)
+      await refreshDiscussion()
+      setDiscussionNotice('Комментарий удалён.')
+    } catch (error) {
+      setDiscussionError(error instanceof Error ? error.message : 'Не удалось удалить комментарий.')
+    } finally {
+      setIsSavingDiscussion(false)
+    }
+  }
+
+  function openNewBookForm() {
+    setEditingBookId(null)
+    setBookForm(emptyBookForm)
+    setBookFormError('')
+    setIsBookFormOpen(true)
+  }
+
+  function openEditBookForm(bookId: string) {
+    const record = bookRecords.find((book) => book.id === bookId)
+    if (!record) return
+
+    setEditingBookId(record.id)
+    setBookForm({
+      title: record.title,
+      author: record.author,
+      genre: record.genre ?? '',
+      publishedAt: record.publishedAt?.toString() ?? '',
+      isbn: record.isbn ?? '',
+      externalUrl: record.externalUrl ?? '',
+      description: record.description ?? '',
+    })
+    setBookFormError('')
+    setIsBookFormOpen(true)
+  }
+
+  async function submitBook(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBookFormError('')
+    const year = bookForm.publishedAt.trim()
+    const parsedYear = year ? Number(year) : undefined
+
+    if (
+      parsedYear !== undefined &&
+      (!Number.isInteger(parsedYear) || parsedYear < 1000 || parsedYear > 2100)
+    ) {
+      setBookFormError('Укажи год от 1000 до 2100.')
+      return
+    }
+
+    const input: BookInput = {
+      title: bookForm.title,
+      author: bookForm.author,
+      ...(bookForm.isbn.trim() ? { isbn: bookForm.isbn.trim() } : {}),
+      ...(bookForm.externalUrl.trim() ? { externalUrl: bookForm.externalUrl.trim() } : {}),
+      ...(bookForm.genre.trim() ? { genre: bookForm.genre.trim() } : {}),
+      ...(parsedYear !== undefined ? { publishedAt: parsedYear } : {}),
+      ...(bookForm.description.trim() ? { description: bookForm.description.trim() } : {}),
+    }
+
+    setIsSavingBook(true)
+    try {
+      const savedBook = editingBookId
+        ? await updateBook(editingBookId, input)
+        : await createBook(input)
+      setBookRecords((current) =>
+        editingBookId
+          ? current.map((book) => (book.id === savedBook.id ? savedBook : book))
+          : [...current, savedBook],
+      )
+      setIsBookFormOpen(false)
+      setBookForm(emptyBookForm)
+      setEditingBookId(null)
+    } catch (error) {
+      setBookFormError(
+        error instanceof Error ? error.message : 'Не удалось сохранить книгу.',
+      )
+    } finally {
+      setIsSavingBook(false)
+    }
+  }
+
+  function openAuthDialog() {
+    if (!currentUser) setAuthMode('login')
+    setAuthForm(emptyAuthForm)
+    setAuthError('')
+    setIsAuthDialogOpen(true)
+  }
+
+  function openSignInPrompt(message = 'Войди или зарегистрируйся, чтобы сохранить статус книги.') {
+    openAuthDialog()
+    setAuthError(message)
+  }
+
+  function closeAuthDialog() {
+    setIsAuthDialogOpen(false)
+    setAuthForm(emptyAuthForm)
+    setAuthError('')
+  }
+
+  async function submitAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setAuthError('')
+
+    if (authMode === 'register' && authForm.password !== authForm.passwordConfirmation) {
+      setAuthError('Пароли не совпадают.')
+      return
+    }
+
+    setIsSubmittingAuth(true)
+    try {
+      const user =
+        authMode === 'register'
+          ? await registerUser({
+              name: authForm.name,
+              email: authForm.email,
+              password: authForm.password,
+            })
+          : await loginUser({
+              email: authForm.email,
+              password: authForm.password,
+            })
+      setCurrentUser(user)
+      setAuthForm(emptyAuthForm)
+      setIsAuthDialogOpen(false)
+      try {
+        const records = await listReadingStatuses()
+        setStatuses(Object.fromEntries(records.map(({ bookId, status }) => [bookId, status])))
+        setStatusError('')
+      } catch (error) {
+        setStatusError(
+          error instanceof Error ? error.message : 'Не удалось загрузить статусы чтения.',
+        )
+      }
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Не удалось выполнить вход.')
+    } finally {
+      setIsSubmittingAuth(false)
+    }
+  }
+
+  async function signOut() {
+    setAuthError('')
+    setIsSubmittingAuth(true)
+    try {
+      await logoutUser()
+      setCurrentUser(null)
+      setStatuses({})
+      setStatusError('')
+      closeAuthDialog()
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Не удалось выйти из аккаунта.')
+    } finally {
+      setIsSubmittingAuth(false)
+    }
   }
 
   function changeView(nextView: View) {
@@ -219,12 +661,160 @@ function App() {
           </button>
         </nav>
 
-        <button className="profile-button" type="button" aria-label="Профиль читателя">
-          <span className="profile-avatar">Ч</span>
-          <span className="profile-name">Читатель</span>
+        <button
+          className="profile-button"
+          type="button"
+          onClick={openAuthDialog}
+          disabled={isCheckingSession}
+          aria-label={currentUser ? `Профиль ${currentUser.name}` : 'Войти или зарегистрироваться'}
+        >
+          <span className="profile-avatar">
+            {currentUser ? currentUser.name.slice(0, 1).toLocaleUpperCase('ru') : 'Ч'}
+          </span>
+          <span className="profile-name">
+            {currentUser?.name ?? (isCheckingSession ? 'Проверка…' : 'Войти')}
+          </span>
           <span className="profile-chevron" aria-hidden="true">⌄</span>
         </button>
       </header>
+
+      {isAuthDialogOpen && (
+        <div className="auth-backdrop" onClick={closeAuthDialog}>
+          <section
+            className="auth-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auth-dialog-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="auth-dialog-heading">
+              <div>
+                <span className="eyebrow section-eyebrow">КНИЖНЫЙ КЛУБ</span>
+                <h2 id="auth-dialog-title">
+                  {currentUser
+                    ? 'Твой профиль'
+                    : authMode === 'register'
+                      ? 'Создать аккаунт'
+                      : 'С возвращением'}
+                </h2>
+              </div>
+              <button
+                className="form-close-button"
+                type="button"
+                onClick={closeAuthDialog}
+                aria-label="Закрыть окно"
+              >
+                ×
+              </button>
+            </div>
+
+            {currentUser ? (
+              <div className="auth-profile">
+                <p>{currentUser.name}</p>
+                <span>{currentUser.email}</span>
+                {authError && <p className="api-error" role="alert">{authError}</p>}
+                <button
+                  className="shelf-button"
+                  type="button"
+                  onClick={signOut}
+                  disabled={isSubmittingAuth}
+                >
+                  {isSubmittingAuth ? 'Выхожу…' : 'Выйти из аккаунта'}
+                </button>
+              </div>
+            ) : (
+              <>
+                <form className="auth-form" onSubmit={submitAuth}>
+                  {authMode === 'register' && (
+                    <label>
+                      Имя
+                      <input
+                        autoComplete="name"
+                        required
+                        minLength={2}
+                        maxLength={60}
+                        value={authForm.name}
+                        onChange={(event) =>
+                          setAuthForm((current) => ({ ...current, name: event.target.value }))
+                        }
+                      />
+                    </label>
+                  )}
+                  <label>
+                    Электронная почта
+                    <input
+                      type="email"
+                      autoComplete="username"
+                      required
+                      maxLength={254}
+                      value={authForm.email}
+                      onChange={(event) =>
+                        setAuthForm((current) => ({ ...current, email: event.target.value }))
+                      }
+                    />
+                  </label>
+                  <label>
+                    Пароль
+                    <input
+                      type="password"
+                      autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
+                      required
+                      minLength={authMode === 'register' ? 12 : undefined}
+                      maxLength={128}
+                      value={authForm.password}
+                      onChange={(event) =>
+                        setAuthForm((current) => ({ ...current, password: event.target.value }))
+                      }
+                    />
+                  </label>
+                  {authMode === 'register' && (
+                    <label>
+                      Повтори пароль
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        required
+                        minLength={12}
+                        maxLength={128}
+                        value={authForm.passwordConfirmation}
+                        onChange={(event) =>
+                          setAuthForm((current) => ({
+                            ...current,
+                            passwordConfirmation: event.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                  )}
+                  {authMode === 'register' && (
+                    <p className="auth-hint">Используй пароль длиной не менее 12 символов.</p>
+                  )}
+                  {authError && <p className="api-error" role="alert">{authError}</p>}
+                  <button className="shelf-button auth-submit" type="submit" disabled={isSubmittingAuth}>
+                    {isSubmittingAuth
+                      ? 'Подожди…'
+                      : authMode === 'register'
+                        ? 'Зарегистрироваться'
+                        : 'Войти'}
+                  </button>
+                </form>
+                <p className="auth-switch">
+                  {authMode === 'register' ? 'Уже есть аккаунт?' : 'Впервые в клубе?'}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode(authMode === 'register' ? 'login' : 'register')
+                      setAuthError('')
+                    }}
+                  >
+                    {authMode === 'register' ? 'Войти' : 'Создать аккаунт'}
+                  </button>
+                </p>
+              </>
+            )}
+          </section>
+        </div>
+      )}
 
       <main id="home">
         {view === 'discover' && (
@@ -287,14 +877,131 @@ function App() {
                 <h2 id="books-heading">Книги для неспешного вечера</h2>
                 <p>Проверенная классика и истории, к которым возвращаются.</p>
               </div>
-              <button
-                className="text-button"
-                type="button"
-                onClick={() => changeView('shelf')}
-              >
-                Моя полка <span aria-hidden="true">→</span>
-              </button>
+              <div className="section-actions">
+                <button className="add-book-button" type="button" onClick={openNewBookForm}>
+                  + Добавить книгу
+                </button>
+                <button
+                  className="text-button"
+                  type="button"
+                  onClick={() => changeView('shelf')}
+                >
+                  Моя полка <span aria-hidden="true">→</span>
+                </button>
+              </div>
             </div>
+
+            {bookError && <p className="api-error" role="alert">Ошибка загрузки: {bookError}</p>}
+            {statusError && <p className="api-error" role="alert">{statusError}</p>}
+
+            {isBookFormOpen && (
+              <form className="book-form" onSubmit={submitBook}>
+                <div className="book-form-heading">
+                  <h3>{editingBookId ? 'Изменить книгу' : 'Добавить книгу'}</h3>
+                  <button
+                    className="form-close-button"
+                    type="button"
+                    onClick={() => setIsBookFormOpen(false)}
+                    aria-label="Закрыть форму"
+                  >
+                    ×
+                  </button>
+                </div>
+                <div className="book-form-grid">
+                  <label>
+                    Название *
+                    <input
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      value={bookForm.title}
+                      onChange={(event) =>
+                        setBookForm((current) => ({ ...current, title: event.target.value }))
+                      }
+                    />
+                  </label>
+                  <label>
+                    Автор *
+                    <input
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      value={bookForm.author}
+                      onChange={(event) =>
+                        setBookForm((current) => ({ ...current, author: event.target.value }))
+                      }
+                    />
+                  </label>
+                  <label>
+                    Жанр
+                    <input
+                      maxLength={40}
+                      value={bookForm.genre}
+                      onChange={(event) =>
+                        setBookForm((current) => ({ ...current, genre: event.target.value }))
+                      }
+                    />
+                  </label>
+                  <label>
+                    Год издания
+                    <input
+                      type="number"
+                      min={1000}
+                      max={2100}
+                      step={1}
+                      value={bookForm.publishedAt}
+                      onChange={(event) =>
+                        setBookForm((current) => ({
+                          ...current,
+                          publishedAt: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                  <label>
+                    ISBN
+                    <input
+                      maxLength={17}
+                      value={bookForm.isbn}
+                      onChange={(event) =>
+                        setBookForm((current) => ({ ...current, isbn: event.target.value }))
+                      }
+                    />
+                  </label>
+                  <label>
+                    Ссылка
+                    <input
+                      type="url"
+                      value={bookForm.externalUrl}
+                      onChange={(event) =>
+                        setBookForm((current) => ({
+                          ...current,
+                          externalUrl: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                  <label className="book-form-description">
+                    Описание
+                    <textarea
+                      maxLength={2000}
+                      rows={3}
+                      value={bookForm.description}
+                      onChange={(event) =>
+                        setBookForm((current) => ({
+                          ...current,
+                          description: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                </div>
+                {bookFormError && <p className="api-error" role="alert">{bookFormError}</p>}
+                <button className="shelf-button" type="submit" disabled={isSavingBook}>
+                  {isSavingBook ? 'Сохраняю…' : editingBookId ? 'Сохранить изменения' : 'Сохранить книгу'}
+                </button>
+              </form>
+            )}
 
             <div className="genre-row" aria-label="Фильтр по жанру">
               {genres.map((genre) => (
@@ -309,7 +1016,9 @@ function App() {
               ))}
             </div>
 
-            {visibleBooks.length > 0 ? (
+            {isLoadingBooks ? (
+              <p className="api-message" role="status">Загружаю книги из базы…</p>
+            ) : visibleBooks.length > 0 ? (
               <div className="book-grid">
                 {visibleBooks.map((book, index) => {
                   const status = statuses[book.id]
@@ -324,37 +1033,58 @@ function App() {
                         <BookCover book={book} />
                         <div className="book-card-meta">
                           <span className="book-genre">{book.genre}</span>
-                          <span className="book-rating">
-                            <StarIcon /> {book.rating}
-                          </span>
+                          <span className="book-rating">BookMatch</span>
                         </div>
                       </div>
                       <div className="book-card-copy">
-                        <p className="book-note">{book.note}</p>
                         <h3>{book.title}</h3>
-                        <p className="book-author">{book.author} · {book.year}</p>
+                        <p className="book-author">
+                          {book.author}{book.year ? ` · ${book.year}` : ''}
+                        </p>
                         <p className="book-description">{book.description}</p>
                         <div className="book-card-actions">
-                          <button
-                            className={status ? 'shelf-button saved' : 'shelf-button'}
-                            onClick={() => saveBook(book.id)}
-                            type="button"
-                            aria-pressed={status !== undefined}
-                          >
-                            {status ? 'На моей полке' : 'Добавить на полку'}
-                          </button>
-                          {status === 'want' && (
+                          {currentUser ? (
+                            <>
+                              <select
+                                className="reading-status-select"
+                                aria-label={`Статус книги «${book.title}»`}
+                                value={status ?? ''}
+                                onChange={(event) => {
+                                  const nextStatus = parseReadingStatus(event.target.value)
+                                  if (nextStatus) void changeBookStatus(book.id, nextStatus)
+                                }}
+                              >
+                                <option value="" disabled>Выбери статус</option>
+                                {Object.entries(statusLabels).map(([value, label]) => (
+                                  <option key={value} value={value}>{label}</option>
+                                ))}
+                              </select>
+                              {status && (
+                                <button
+                                  className="remove-status-button"
+                                  type="button"
+                                  onClick={() => void changeBookStatus(book.id, null)}
+                                >
+                                  Убрать с полки
+                                </button>
+                              )}
+                            </>
+                          ) : (
                             <button
-                              className="read-button"
-                              onClick={() => markAsRead(book.id)}
+                              className="shelf-button"
                               type="button"
+                              onClick={() => openSignInPrompt()}
                             >
-                              Прочитал(а)
+                              Войти, чтобы сохранить
                             </button>
                           )}
-                          {status === 'read' && (
-                            <span className="read-status">✓ {statusLabels.read}</span>
-                          )}
+                          <button
+                            className="edit-book-button"
+                            onClick={() => openEditBookForm(book.id)}
+                            type="button"
+                          >
+                            Изменить
+                          </button>
                         </div>
                       </div>
                     </article>
@@ -378,39 +1108,68 @@ function App() {
               <h1 id="shelf-heading">Моя книжная полка</h1>
               <p>Книги, которые ты выбрал для своей читательской главы.</p>
             </div>
-            {visibleBooks.length > 0 ? (
+            {statusError && <p className="api-error" role="alert">{statusError}</p>}
+            {isLoadingBooks ? (
+              <p className="api-message" role="status">Загружаю книги из базы…</p>
+            ) : visibleBooks.length > 0 ? (
               <div className="book-grid">
-                {visibleBooks.map((book) => (
-                  <article className="book-card shelf-card" key={book.id}>
-                    <div className="book-card-top">
-                      <BookCover book={book} />
-                      <span className="status-pill">{statusLabels[statuses[book.id] ?? 'want']}</span>
-                    </div>
-                    <div className="book-card-copy">
-                      <span className="book-genre">{book.genre}</span>
-                      <h3>{book.title}</h3>
-                      <p className="book-author">{book.author}</p>
-                      {statuses[book.id] !== 'read' && (
-                        <button
-                          className="shelf-button"
-                          onClick={() => markAsRead(book.id)}
-                          type="button"
+                {visibleBooks.map((book) => {
+                  const status = statuses[book.id]
+                  return (
+                    <article className="book-card shelf-card" key={book.id}>
+                      <div className="book-card-top">
+                        <BookCover book={book} />
+                        <span className="status-pill">
+                          {statusLabels[status ?? 'WANT_TO_READ']}
+                        </span>
+                      </div>
+                      <div className="book-card-copy">
+                        <span className="book-genre">{book.genre}</span>
+                        <h3>{book.title}</h3>
+                        <p className="book-author">{book.author}</p>
+                        <select
+                          className="reading-status-select"
+                          aria-label={`Статус книги «${book.title}»`}
+                          value={status ?? 'WANT_TO_READ'}
+                          onChange={(event) => {
+                            const nextStatus = parseReadingStatus(event.target.value)
+                            if (nextStatus) void changeBookStatus(book.id, nextStatus)
+                          }}
                         >
-                          Отметить прочитанной
+                          {Object.entries(statusLabels).map(([value, label]) => (
+                            <option key={value} value={value}>{label}</option>
+                          ))}
+                        </select>
+                        <button
+                          className="remove-status-button"
+                          type="button"
+                          onClick={() => void changeBookStatus(book.id, null)}
+                        >
+                          Убрать с полки
                         </button>
-                      )}
-                    </div>
-                  </article>
-                ))}
+                      </div>
+                    </article>
+                  )
+                })}
               </div>
             ) : (
               <div className="empty-state">
                 <span aria-hidden="true">⌕</span>
                 <h3>Полка пока пуста</h3>
-                <p>Добавь книгу из подборки — и она появится здесь.</p>
-                <button className="shelf-button" onClick={() => changeView('discover')} type="button">
-                  Перейти к книгам
-                </button>
+                <p>
+                  {currentUser
+                    ? 'Добавь книгу из подборки — и она появится здесь.'
+                    : 'Войди в аккаунт, чтобы сохранять книги на своей полке.'}
+                </p>
+                {currentUser ? (
+                  <button className="shelf-button" onClick={() => changeView('discover')} type="button">
+                    Перейти к книгам
+                  </button>
+                ) : (
+                  <button className="shelf-button" onClick={() => openSignInPrompt()} type="button">
+                    Войти
+                  </button>
+                )}
               </div>
             )}
           </section>
@@ -421,24 +1180,300 @@ function App() {
             <div className="interior-heading">
               <span className="eyebrow section-eyebrow">РАЗГОВОРЫ О КНИГАХ</span>
               <h1 id="discussion-heading">Обсуждения у камина</h1>
-              <p>Поделись впечатлениями — и береги чужие впечатления от спойлеров.</p>
+              <p>Оставляй отзывы и комментарии. Спойлеры увидят только читатели книги.</p>
             </div>
-            <div className="discussion-list">
-              {discussions.map((discussion) => (
-                <article className="discussion-card" key={discussion.book}>
-                  <div className={`discussion-thumb cover-${discussion.cover}`} aria-hidden="true">
-                    <span>{discussion.book}</span>
+            <label className="discussion-book-picker">
+              Книга для обсуждения
+              <select
+                value={activeDiscussionBookId}
+                disabled={books.length === 0}
+                onChange={(event) => {
+                  setDiscussionBookId(event.target.value)
+                  setDiscussionError('')
+                  setDiscussionNotice('')
+                  setEditingReviewId(null)
+                  setEditingCommentId(null)
+                  setReviewForm({ rating: 5, text: '', hasSpoiler: false })
+                  setCommentText('')
+                  setCommentHasSpoiler(false)
+                }}
+              >
+                {books.map((book) => (
+                  <option key={book.id} value={book.id}>
+                    {book.title} — {book.author}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {discussionError && <p className="api-error discussion-feedback" role="alert">{discussionError}</p>}
+            {discussionNotice && <p className="discussion-success" role="status">{discussionNotice}</p>}
+            {discussionBook && currentUser && statuses[discussionBook.id] !== 'READ' && (
+              <div className="discussion-read-prompt">
+                <span>Отметь книгу как прочитанную, чтобы открыть тексты со спойлерами.</span>
+                <button
+                  type="button"
+                  className="read-button"
+                  onClick={() => void changeBookStatus(discussionBook.id, 'READ')}
+                >
+                  Я прочитал(а)
+                </button>
+              </div>
+            )}
+
+            {!discussionBook && (
+              <div className="empty-state">
+                <h3>В каталоге пока нет книг</h3>
+                <p>Добавь книгу в каталоге, чтобы начать обсуждение.</p>
+              </div>
+            )}
+
+            {discussionBook && isLoadingDiscussion && (
+              <p className="discussion-loading" role="status">Загружаем обсуждение…</p>
+            )}
+
+            {discussionBook && !isLoadingDiscussion && (
+              <div className="discussion-content">
+                <section className="discussion-section" aria-labelledby="reviews-heading">
+                  <div className="discussion-section-heading">
+                    <h2 id="reviews-heading">Отзывы</h2>
+                    <span>{discussionData.reviews.length}</span>
                   </div>
-                  <div className="discussion-copy">
-                    <span className="discussion-label">ОБСУЖДЕНИЕ КНИГИ</span>
-                    <h2>{discussion.book}</h2>
-                    <p>{discussion.text}</p>
-                    <span className="discussion-byline">Начал(а) {discussion.author}</span>
+
+                  {discussionData.reviews.length === 0 ? (
+                    <p className="discussion-empty">Пока нет отзывов. Стань первым читателем!</p>
+                  ) : (
+                    <div className="discussion-list">
+                      {discussionData.reviews.map((review) => (
+                        <article className="discussion-entry" key={review.id}>
+                          <div className="discussion-entry-heading">
+                            <div>
+                              <strong>{review.authorName}</strong>
+                              <span className="discussion-rating" aria-label={`Оценка ${review.rating} из 5`}>
+                                {'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
+                              </span>
+                            </div>
+                            <time dateTime={review.createdAt}>
+                              {new Date(review.createdAt).toLocaleDateString('ru')}
+                            </time>
+                          </div>
+                          {review.spoilerHidden ? (
+                            <p className="spoiler-hidden">Текст отзыва скрыт как спойлер. Отметь книгу прочитанной, чтобы открыть его.</p>
+                          ) : (
+                            <p className="discussion-entry-text">{review.text}</p>
+                          )}
+                          {review.hasSpoiler && !review.spoilerHidden && (
+                            <span className="spoiler-label">Содержит спойлер</span>
+                          )}
+                          {review.canEdit && (
+                            <div className="discussion-entry-actions">
+                              <button
+                                type="button"
+                                disabled={isSavingDiscussion || review.spoilerHidden}
+                                onClick={() => beginReviewEdit(review.id)}
+                              >
+                                Изменить
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSavingDiscussion}
+                                onClick={() => void removeReview(review.id)}
+                              >
+                                Удалить
+                              </button>
+                            </div>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  )}
+
+                  {currentUser ? (
+                    ownReview && !editingReviewId ? (
+                      <p className="discussion-form-note">
+                        {ownReview.spoilerHidden
+                          ? 'Твой отзыв сохранён, но его текст скрыт до отметки книги прочитанной.'
+                          : 'Ты уже оставил(а) отзыв на эту книгу. Его можно изменить выше.'}
+                      </p>
+                    ) : (
+                      <form className="discussion-form" onSubmit={submitReview}>
+                        <h3>{editingReviewId ? 'Изменить отзыв' : 'Оставить отзыв'}</h3>
+                        <label>
+                          Оценка
+                          <select
+                            value={reviewForm.rating}
+                            onChange={(event) =>
+                              setReviewForm((current) => ({ ...current, rating: Number(event.target.value) }))
+                            }
+                          >
+                            {[5, 4, 3, 2, 1].map((rating) => (
+                              <option key={rating} value={rating}>{rating} из 5</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label>
+                          Текст отзыва
+                          <textarea
+                            required
+                            minLength={2}
+                            maxLength={3000}
+                            value={reviewForm.text}
+                            onChange={(event) =>
+                              setReviewForm((current) => ({ ...current, text: event.target.value }))
+                            }
+                          />
+                        </label>
+                        <label className="discussion-checkbox">
+                          <input
+                            type="checkbox"
+                            checked={reviewForm.hasSpoiler}
+                            onChange={(event) =>
+                              setReviewForm((current) => ({ ...current, hasSpoiler: event.target.checked }))
+                            }
+                          />
+                          В отзыве есть спойлер
+                        </label>
+                        <div className="discussion-form-actions">
+                          <button className="shelf-button" type="submit" disabled={isSavingDiscussion}>
+                            {isSavingDiscussion ? 'Сохраняем…' : editingReviewId ? 'Сохранить' : 'Опубликовать отзыв'}
+                          </button>
+                          {editingReviewId && (
+                            <button
+                              className="discussion-cancel-button"
+                              type="button"
+                              onClick={() => {
+                                setEditingReviewId(null)
+                                setReviewForm({ rating: 5, text: '', hasSpoiler: false })
+                              }}
+                            >
+                              Отмена
+                            </button>
+                          )}
+                        </div>
+                      </form>
+                    )
+                  ) : (
+                    <button className="shelf-button" type="button" onClick={() => openSignInPrompt('Войди или зарегистрируйся, чтобы оставить отзыв.')}>
+                      Войти, чтобы оставить отзыв
+                    </button>
+                  )}
+                </section>
+
+                <section className="discussion-section" aria-labelledby="comments-heading">
+                  <div className="discussion-section-heading">
+                    <h2 id="comments-heading">Комментарии</h2>
+                    <span>{discussionData.comments.length}</span>
                   </div>
-                  <span className="reply-count">{discussion.replies} ответов</span>
-                </article>
-              ))}
-            </div>
+                  {discussionData.comments.length === 0 ? (
+                    <p className="discussion-empty">Пока нет комментариев.</p>
+                  ) : (
+                    <div className="discussion-list">
+                      {discussionData.comments.map((comment) => (
+                        <article className="discussion-entry" key={comment.id}>
+                          <div className="discussion-entry-heading">
+                            <strong>{comment.authorName}</strong>
+                            <time dateTime={comment.createdAt}>
+                              {new Date(comment.createdAt).toLocaleDateString('ru')}
+                            </time>
+                          </div>
+                          {editingCommentId === comment.id ? (
+                            <form className="discussion-edit-form" onSubmit={saveCommentEdit}>
+                              <textarea
+                                required
+                                minLength={2}
+                                maxLength={2000}
+                                value={commentEditForm.text}
+                                onChange={(event) =>
+                                  setCommentEditForm((current) => ({ ...current, text: event.target.value }))
+                                }
+                              />
+                              <label className="discussion-checkbox">
+                                <input
+                                  type="checkbox"
+                                  checked={commentEditForm.hasSpoiler}
+                                  onChange={(event) =>
+                                    setCommentEditForm((current) => ({ ...current, hasSpoiler: event.target.checked }))
+                                  }
+                                />
+                                В комментарии есть спойлер
+                              </label>
+                              <div className="discussion-form-actions">
+                                <button className="shelf-button" type="submit" disabled={isSavingDiscussion}>
+                                  Сохранить
+                                </button>
+                                <button
+                                  className="discussion-cancel-button"
+                                  type="button"
+                                  onClick={() => setEditingCommentId(null)}
+                                >
+                                  Отмена
+                                </button>
+                              </div>
+                            </form>
+                          ) : comment.spoilerHidden ? (
+                            <p className="spoiler-hidden">Комментарий скрыт как спойлер. Отметь книгу прочитанной, чтобы открыть его.</p>
+                          ) : (
+                            <p className="discussion-entry-text">{comment.text}</p>
+                          )}
+                          {comment.hasSpoiler && !comment.spoilerHidden && (
+                            <span className="spoiler-label">Содержит спойлер</span>
+                          )}
+                          {comment.canEdit && (
+                            <div className="discussion-entry-actions">
+                              <button
+                                type="button"
+                                disabled={isSavingDiscussion || comment.spoilerHidden}
+                                onClick={() => beginCommentEdit(comment.id)}
+                              >
+                                Изменить
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isSavingDiscussion}
+                                onClick={() => void removeComment(comment.id)}
+                              >
+                                Удалить
+                              </button>
+                            </div>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  )}
+
+                  {currentUser ? (
+                    <form className="discussion-form" onSubmit={submitComment}>
+                      <h3>Написать комментарий</h3>
+                      <label>
+                        Текст комментария
+                        <textarea
+                          required
+                          minLength={2}
+                          maxLength={2000}
+                          value={commentText}
+                          onChange={(event) => setCommentText(event.target.value)}
+                        />
+                      </label>
+                      <label className="discussion-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={commentHasSpoiler}
+                          onChange={(event) => setCommentHasSpoiler(event.target.checked)}
+                        />
+                        В комментарии есть спойлер
+                      </label>
+                      <button className="shelf-button" type="submit" disabled={isSavingDiscussion}>
+                        {isSavingDiscussion ? 'Отправляем…' : 'Добавить комментарий'}
+                      </button>
+                    </form>
+                  ) : (
+                    <button className="shelf-button" type="button" onClick={() => openSignInPrompt('Войди или зарегистрируйся, чтобы написать комментарий.')}>
+                      Войти, чтобы комментировать
+                    </button>
+                  )}
+                </section>
+              </div>
+            )}
           </section>
         )}
       </main>

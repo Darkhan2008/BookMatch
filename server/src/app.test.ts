@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
 import request from "supertest";
 import { createApp } from "./app.ts";
+import { MemoryAuthStore } from "./memoryAuthStore.ts";
 import { MemoryBookStore } from "./memoryBookStore.ts";
+import { MemoryDiscussionStore } from "./memoryDiscussionStore.ts";
+import { MemoryReadingStatusStore } from "./memoryReadingStatusStore.ts";
+
+function createTestApp() {
+  const authStore = new MemoryAuthStore();
+  return createApp(
+    new MemoryBookStore(),
+    authStore,
+    new MemoryDiscussionStore(authStore),
+    new MemoryReadingStatusStore(),
+    { appOrigin: "http://127.0.0.1:5173", secureCookies: false },
+  );
+}
 
 describe("BookMatch API", () => {
   it("creates and lists a book", async () => {
-    const app = createApp(new MemoryBookStore());
+    const app = createTestApp();
 
     const created = await request(app).post("/api/books").send({
       title: "The Secret Garden",
@@ -25,7 +39,7 @@ describe("BookMatch API", () => {
   });
 
   it("updates a book", async () => {
-    const app = createApp(new MemoryBookStore());
+    const app = createTestApp();
     const created = await request(app).post("/api/books").send({
       title: "Old title",
       author: "Old author",
@@ -40,7 +54,7 @@ describe("BookMatch API", () => {
   });
 
   it("rejects invalid title and year", async () => {
-    const app = createApp(new MemoryBookStore());
+    const app = createTestApp();
     const response = await request(app).post("/api/books").send({
       title: " ",
       author: "A",
@@ -52,13 +66,13 @@ describe("BookMatch API", () => {
   });
 
   it("returns 404 for unknown book", async () => {
-    const app = createApp(new MemoryBookStore());
+    const app = createTestApp();
     const response = await request(app).get("/api/books/not-found");
     expect(response.status).toBe(404);
   });
 
   it("deletes a book", async () => {
-    const app = createApp(new MemoryBookStore());
+    const app = createTestApp();
     const created = await request(app).post("/api/books").send({
       title: "Delete me",
       author: "Test author",

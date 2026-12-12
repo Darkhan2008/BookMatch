@@ -1,13 +1,38 @@
 import express, { type NextFunction, type Request, type Response } from "express";
-import cors from "cors";
 import { ZodError } from "zod";
+import type { AuthStore } from "./auth.ts";
+import { createAuthRouter } from "./authRoutes.ts";
 import { bookInputSchema, bookUpdateSchema, type BookStore } from "./books.ts";
+import type { DiscussionStore } from "./discussion.ts";
+import { createDiscussionRouter } from "./discussionRoutes.ts";
+import type { ReadingStatusStore } from "./readingStatuses.ts";
+import { createReadingStatusRouter } from "./readingStatusRoutes.ts";
 
-export function createApp(store: BookStore) {
+export function createApp(
+  store: BookStore,
+  authStore: AuthStore,
+  discussionStore: DiscussionStore,
+  statusStore: ReadingStatusStore,
+  authOptions: { appOrigin: string; secureCookies: boolean },
+) {
   const app = express();
 
-  app.use(cors());
   app.use(express.json({ limit: "32kb" }));
+  app.use("/api/auth", createAuthRouter(authStore, authOptions));
+  app.use(
+    "/api/reading-statuses",
+    createReadingStatusRouter(store, statusStore, authStore, authOptions.appOrigin),
+  );
+  app.use(
+    "/api",
+    createDiscussionRouter(
+      store,
+      discussionStore,
+      authStore,
+      statusStore,
+      authOptions.appOrigin,
+    ),
+  );
 
   app.get("/api/health", (_request, response) => {
     response.json({
