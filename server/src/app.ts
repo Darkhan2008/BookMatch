@@ -1,7 +1,12 @@
 import express, { type NextFunction, type Request, type Response } from "express";
+import { fileURLToPath } from "node:url";
 import { ZodError } from "zod";
 import type { AuthStore } from "./auth.ts";
-import { createAuthRouter } from "./authRoutes.ts";
+import {
+  createAuthRouter,
+  getAuthenticatedUser,
+  requireSameOrigin as createSameOriginGuard,
+} from "./authRoutes.ts";
 import { bookInputSchema, bookUpdateSchema, type BookStore } from "./books.ts";
 import type { DiscussionStore } from "./discussion.ts";
 import { createDiscussionRouter } from "./discussionRoutes.ts";
@@ -16,6 +21,22 @@ export function createApp(
   authOptions: { appOrigin: string; secureCookies: boolean },
 ) {
   const app = express();
+  const requireSameOrigin = createSameOriginGuard(authOptions.appOrigin);
+  const requireAuthenticated = async (
+    request: Request,
+    response: Response,
+    next: NextFunction,
+  ) => {
+    try {
+      if (!(await getAuthenticatedUser(authStore, request))) {
+        response.status(401).json({ error: "Authentication required" });
+        return;
+      }
+      next();
+    } catch (error) {
+      next(error);
+    }
+  };
 
   app.use(express.json({ limit: "32kb" }));
   app.use("/api/auth", createAuthRouter(authStore, authOptions));
@@ -62,44 +83,64 @@ export function createApp(
     }
   });
 
-  app.post("/api/books", async (request, response, next) => {
-    try {
-      const input = bookInputSchema.parse(request.body);
-      response.status(201).json(await store.create(input));
-    } catch (error) {
-      next(error);
-    }
-  });
+  app.post(
+    "/api/books",
+    requireSameOrigin,
+    requireAuthenticated,
+    async (request, response, next) => {
+      try {
+        const input = bookInputSchema.parse(request.body);
+        response.status(201).json(await store.create(input));
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
-  app.patch("/api/books/:id", async (request, response, next) => {
-    try {
-      const input = bookUpdateSchema.parse(request.body);
-      if (Object.keys(input).length === 0) {
-        response.status(400).json({ error: "At least one field must be provided" });
-        return;
+  app.patch<{ id: string }>(
+    "/api/books/:id",
+    requireSameOrigin,
+    requireAuthenticated,
+    async (request, response, next) => {
+      try {
+        const input = bookUpdateSchema.parse(request.body);
+        if (Object.keys(input).length === 0) {
+          response.status(400).json({ error: "At least one field must be provided" });
+          return;
+        }
+        const book = await store.update(request.params.id, input);
+        if (!book) {
+          response.status(404).json({ error: "Book not found" });
+          return;
+        }
+        response.json(book);
+      } catch (error) {
+        next(error);
       }
-      const book = await store.update(request.params.id, input);
-      if (!book) {
-        response.status(404).json({ error: "Book not found" });
-        return;
-      }
-      response.json(book);
-    } catch (error) {
-      next(error);
-    }
-  });
+    },
+  );
 
-  app.delete("/api/books/:id", async (request, response, next) => {
-    try {
-      if (!(await store.delete(request.params.id))) {
-        response.status(404).json({ error: "Book not found" });
-        return;
+  app.delete<{ id: string }>(
+    "/api/books/:id",
+    requireSameOrigin,
+    requireAuthenticated,
+    async (request, response, next) => {
+      try {
+        if (!(await store.delete(request.params.id))) {
+          response.status(404).json({ error: "Book not found" });
+          return;
+        }
+        response.status(204).end();
+      } catch (error) {
+        next(error);
       }
-      response.status(204).end();
-    } catch (error) {
-      next(error);
-    }
-  });
+    },
+  );
+
+  if (process.env.NODE_ENV === "production") {
+    const clientBuildPath = fileURLToPath(new URL("../../client/dist/", import.meta.url));
+    app.use(express.static(clientBuildPath));
+  }
 
   app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
     if (error instanceof ZodError) {

@@ -18,8 +18,13 @@ dotenv.config({ path: path.join(localAppData, "BookMatch", "server.env"), quiet:
 
 const configuredPort = process.env.PORT;
 const port = configuredPort === undefined ? 3001 : Number(configuredPort);
-const host = process.env.HOST ?? "127.0.0.1";
-const configuredAppOrigin = process.env.APP_ORIGIN ?? "http://127.0.0.1:5173";
+const host =
+  process.env.HOST ??
+  (process.env.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1");
+const configuredAppOrigin =
+  process.env.APP_ORIGIN ??
+  process.env.RENDER_EXTERNAL_URL ??
+  "http://127.0.0.1:5173";
 const appOriginUrl = new URL(configuredAppOrigin);
 if (appOriginUrl.origin !== configuredAppOrigin) {
   throw new Error("APP_ORIGIN must be an origin without a path or trailing slash");
@@ -30,6 +35,9 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 const databaseUrl = process.env.DATABASE_URL?.trim();
+if (!databaseUrl && process.env.NODE_ENV === "production") {
+  throw new Error("DATABASE_URL is required in production");
+}
 const prisma = databaseUrl ? new PrismaClient() : null;
 const store = prisma ? new PrismaBookStore(prisma) : new MemoryBookStore();
 const authStore = prisma ? new PrismaAuthStore(prisma) : new MemoryAuthStore();

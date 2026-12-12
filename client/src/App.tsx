@@ -465,6 +465,10 @@ function App() {
   }
 
   function openNewBookForm() {
+    if (!currentUser) {
+      openSignInPrompt('Войди или зарегистрируйся, чтобы добавить книгу.')
+      return
+    }
     setEditingBookId(null)
     setBookForm(emptyBookForm)
     setBookFormError('')
@@ -472,6 +476,10 @@ function App() {
   }
 
   function openEditBookForm(bookId: string) {
+    if (!currentUser) {
+      openSignInPrompt('Войди или зарегистрируйся, чтобы изменить книгу.')
+      return
+    }
     const record = bookRecords.find((book) => book.id === bookId)
     if (!record) return
 
@@ -491,6 +499,10 @@ function App() {
 
   async function submitBook(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!currentUser) {
+      openSignInPrompt('Войди или зарегистрируйся, чтобы сохранить книгу.')
+      return
+    }
     setBookFormError('')
     const year = bookForm.publishedAt.trim()
     const parsedYear = year ? Number(year) : undefined
@@ -602,6 +614,9 @@ function App() {
       setCurrentUser(null)
       setStatuses({})
       setStatusError('')
+      setIsBookFormOpen(false)
+      setBookForm(emptyBookForm)
+      setEditingBookId(null)
       closeAuthDialog()
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Не удалось выйти из аккаунта.')
@@ -894,7 +909,7 @@ function App() {
             {bookError && <p className="api-error" role="alert">Ошибка загрузки: {bookError}</p>}
             {statusError && <p className="api-error" role="alert">{statusError}</p>}
 
-            {isBookFormOpen && (
+            {isBookFormOpen && currentUser && (
               <form className="book-form" onSubmit={submitBook}>
                 <div className="book-form-heading">
                   <h3>{editingBookId ? 'Изменить книгу' : 'Добавить книгу'}</h3>
@@ -1083,7 +1098,7 @@ function App() {
                             onClick={() => openEditBookForm(book.id)}
                             type="button"
                           >
-                            Изменить
+                            {currentUser ? 'Изменить' : 'Войти, чтобы изменить'}
                           </button>
                         </div>
                       </div>

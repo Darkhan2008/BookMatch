@@ -48,10 +48,14 @@ describe("reading status API", () => {
     await registerReader(readerA, "reader-a@example.test");
     await registerReader(readerB, "reader-b@example.test");
 
-    const createdBook = await request(app).post("/api/books").send({
-      title: "Status test book",
-      author: "Test author",
-    });
+    const createdBook = await readerA
+      .post("/api/books")
+      .set("Origin", appOrigin)
+      .send({
+        title: "Status test book",
+        author: "Test author",
+      });
+    expect(createdBook.status).toBe(201);
     const bookId = createdBook.body.id as string;
     const statusValues = ["WANT_TO_READ", "THINKING", "NOT_INTERESTED", "READ"];
 
